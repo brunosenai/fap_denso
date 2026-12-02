@@ -29,7 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         } else if (filter === 'reprovados') {
             filtroTabelaSql += " AND f.n_status_fap <> 0 AND f.n_candidatopresente_fap = 1 AND f.n_resultado_fap = 0";
         } else if (filter === 'faltas') {
-            filtroTabelaSql += " AND f.n_candidatopresente_fap = 0 AND (a.n_status_avaliacao <> 0 OR f.n_status_fap <> 0)";
+            filtroTabelaSql += " AND f.n_candidatopresente_fap = 0 AND (a.n_status_avaliacao <> 0 OR f.n_status_fap <> 0 OR a.dt_data_avaliacao < CURDATE())";
         } else if (filter === 'todos') {
             filtroTabelaSql += " AND f.n_status_fap <> 0 AND f.n_candidatopresente_fap = 1";
         }
@@ -99,7 +99,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                         SUM(CASE WHEN n_status_fap <> 0 AND n_candidatopresente_fap = 1 THEN 1 ELSE 0 END) AS total_avaliados,
                         SUM(CASE WHEN n_status_fap <> 0 AND n_candidatopresente_fap = 1 AND n_resultado_fap <> 0 THEN 1 ELSE 0 END) AS total_aprovados,
                         SUM(CASE WHEN n_status_fap <> 0 AND n_candidatopresente_fap = 1 AND n_resultado_fap = 0 THEN 1 ELSE 0 END) AS total_reprovados,
-                        SUM(CASE WHEN n_candidatopresente_fap = 0 AND (n_status_avaliacao <> 0 OR n_status_fap <> 0) THEN 1 ELSE 0 END) AS total_faltas,
+                        SUM(CASE WHEN n_candidatopresente_fap = 0 AND (n_status_avaliacao <> 0 OR n_status_fap <> 0 OR dt_data_avaliacao < CURDATE()) THEN 1 ELSE 0 END) AS total_faltas,
                         SUM(CASE WHEN n_status_fap <> 0 AND n_candidatopresente_fap = 1 THEN apenas_dicotomica ELSE 0 END) AS reprovado_apenas_dicotomica,
                         SUM(CASE WHEN n_status_fap <> 0 AND n_candidatopresente_fap = 1 THEN apenas_gradual ELSE 0 END) AS reprovado_apenas_gradual,
                         SUM(CASE WHEN n_status_fap <> 0 AND n_candidatopresente_fap = 1 THEN ambas ELSE 0 END) AS reprovado_pelas_duas,
@@ -133,6 +133,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                         SELECT 
                             f.*,
                             a.n_status_avaliacao,
+                            a.dt_data_avaliacao,
                             CASE WHEN (f.n_nota_fap < ${cutoff}) AND (f.n_q6_fap = 1 AND f.n_q7_fap = 1) THEN 1 ELSE 0 END AS apenas_gradual,
                             CASE WHEN (f.n_q6_fap = 0 OR f.n_q7_fap = 0) AND (f.n_nota_fap >= ${cutoff}) THEN 1 ELSE 0 END AS apenas_dicotomica,
                             CASE WHEN (f.n_q6_fap = 0 OR f.n_q7_fap = 0) AND (f.n_nota_fap < ${cutoff}) THEN 1 ELSE 0 END AS ambas
@@ -140,7 +141,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                             fap f
                         INNER JOIN avaliacao a ON f.n_id_avaliacao = a.n_id_avaliacao
                         WHERE 
-                            (f.n_status_fap <> 0 OR (f.n_candidatopresente_fap = 0 AND a.n_status_avaliacao <> 0)) ${filtroComumSql}
+                            (f.n_status_fap <> 0 OR (f.n_candidatopresente_fap = 0 AND (a.n_status_avaliacao <> 0 OR a.dt_data_avaliacao < CURDATE()))) ${filtroComumSql}
                     ) AS sub
                 ) AS resumo_interno
             ) AS resumo_final;  
@@ -164,7 +165,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             INNER JOIN candidato c ON f.n_id_candidato = c.n_id_candidato
             INNER JOIN avaliacao a ON f.n_id_avaliacao = a.n_id_avaliacao
             LEFT JOIN pessoa p ON f.n_id_pessoa = p.n_id_pessoa
-            WHERE (f.n_status_fap <> 0 OR (f.n_candidatopresente_fap = 0 AND a.n_status_avaliacao <> 0)) ${filtroComumSql} ${filtroTabelaSql}
+            WHERE (f.n_status_fap <> 0 OR (f.n_candidatopresente_fap = 0 AND (a.n_status_avaliacao <> 0 OR a.dt_data_avaliacao < CURDATE()))) ${filtroComumSql} ${filtroTabelaSql}
             ORDER BY f.dt_date_fap DESC
             LIMIT ? OFFSET ?
         `, [...paramsComuns, limitSql, offsetSql]);
